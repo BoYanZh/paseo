@@ -1693,6 +1693,11 @@ function ComposerContentImpl({
     dismissedSuggestion: dismissedPromptSuggestion,
   });
   const messagePlaceholder = activePromptSuggestion ?? defaultMessagePlaceholder;
+  const acceptPromptSuggestion = useCallback(() => {
+    if (activePromptSuggestion === null) return;
+    replaceUserInput(activePromptSuggestion, undefined, { undoable: true });
+    void messageInputRef.current?.focus();
+  }, [activePromptSuggestion, replaceUserInput]);
   // Queueing behind a permission prompt would strand the message: the turn is
   // parked until the request is answered.
   const hasPendingPermission = useSessionStore((state) => {
@@ -2559,6 +2564,8 @@ function ComposerContentImpl({
         client={client}
         isReadyForDictation={isDictationReady}
         placeholder={messagePlaceholder}
+        promptSuggestion={activePromptSuggestion}
+        onAcceptPromptSuggestion={acceptPromptSuggestion}
         autoFocus={messageInputAutoFocus}
         autoFocusKey={messageInputAutoFocus ? `${targetKey}:${autoFocusKey ?? ""}` : undefined}
         disabled={isSubmitLoading}

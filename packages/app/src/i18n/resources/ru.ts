@@ -241,6 +241,7 @@ export const ru: TranslationResources = {
       fullscreen: "Полный экран",
       exitFullscreen: "Выйти из полноэкранного режима",
       focusHint: "{{shortcut}}, для фокуса",
+      acceptSuggestion: "Использовать предложенное сообщение",
       addAttachment: "Добавить вложение",
       interruptAgent: "Прервать агента",
       queueMessage: "Сообщение в очередь",

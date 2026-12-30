@@ -11138,6 +11138,76 @@ process.stdin.on("data", (chunk) => {
     });
   });
 
+  test.each(["success", "disabled", "new turn", "native", "unsupported", "empty", "interrupted"])(
+    "Codex next prompt sampling: %s",
+    async (scenario) => {
+      vi.stubEnv("PASEO_CODEX_PROMPT_SUGGESTIONS", scenario === "disabled" ? undefined : "1");
+      try {
+        const session = createSession();
+        const events: AgentStreamEvent[] = [];
+        session.subscribe((event) => events.push(event));
+        let finish!: (value: { text: string }) => void;
+        const pending = new Promise<{ text: string }>((resolve) => {
+          finish = resolve;
+        });
+        const request = vi.fn(async () => {
+          if (scenario === "unsupported") throw new Error("Method not found");
+          return pending;
+        });
+        session.client = createStub<CodexClientLike>({ request });
+        const internals = asInternals(session);
+        const threadId = "test-thread";
+        await internals.handleNotification("turn/started", {
+          threadId,
+          turn: { id: "one" },
+        });
+        await internals.handleNotification("turn/completed", {
+          threadId,
+          turn: {
+            id: "one",
+            status: scenario === "interrupted" ? "interrupted" : "completed",
+            error: null,
+          },
+        });
+        if (scenario === "disabled" || scenario === "interrupted") {
+          expect(request).not.toHaveBeenCalled();
+          return;
+        }
+        expect(request).toHaveBeenCalledWith(
+          "thread/sample",
+          {
+            threadId,
+            expectedTurnId: "one",
+            effort: "low",
+            prompt: expect.any(String),
+          },
+          15_000,
+        );
+        if (scenario === "new turn")
+          await internals.handleNotification("turn/started", {
+            threadId,
+            turn: { id: "two" },
+          });
+        if (scenario === "native")
+          await internals.handleNotification("thread/prediction/updated", {
+            threadId,
+            sourceTurnId: "one",
+            result: { type: "completed", text: "Native" },
+          });
+        finish({ text: scenario === "empty" ? " " : "  运行测试  " });
+        await request.mock.results[0]!.value.catch(() => undefined);
+        const expected: string[] = [];
+        if (scenario === "success") expected.push("运行测试");
+        if (scenario === "native") expected.push("Native");
+        expect(
+          events.filter((e) => e.type === "prompt_suggestion_updated").map((e) => e.text),
+        ).toEqual(expected);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   test("emits prompt_suggestion_updated for completed thread predictions and drops stale ones", async () => {
     const session = createSession();
     const events: AgentStreamEvent[] = [];

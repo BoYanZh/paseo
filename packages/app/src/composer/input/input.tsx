@@ -76,6 +76,8 @@ import type { ComposerAttachment } from "@/attachments/types";
 import type { ImageAttachment, MessagePayload, TextReplacement } from "@/composer/types";
 import { MessageInputAutoFocus } from "./auto-focus";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import Check from "lucide-react-native/icons/check";
 import { Shortcut } from "@/components/ui/shortcut";
 import {
   DropdownMenu,
@@ -238,6 +240,9 @@ export interface MessageInputProps {
   submitLabel?: string;
   /** What shows as file, command and skill pills. Omit to show the prompt as plain text. */
   prompt?: PromptLanguage;
+  /** Native inline prompt prediction that can be tapped to accept. */
+  promptSuggestion?: string | null;
+  onAcceptPromptSuggestion?: () => void;
 }
 
 export interface MessageInputRef {
@@ -711,6 +716,8 @@ interface ComposerTextSurfaceProps {
   focusInputKeys: ShortcutChord | null | undefined;
   focusHintLabel: string;
   prompt: PromptLanguage | undefined;
+  promptSuggestion: string | null | undefined;
+  onAcceptPromptSuggestion: (() => void) | undefined;
 }
 
 /**
@@ -718,8 +725,13 @@ interface ComposerTextSurfaceProps {
  * nothing to type. Both sit in the same bordered surface, so read-only is a
  * state of this composer rather than a second one.
  */
+function showPromptSuggestionButton(props: ComposerTextSurfaceProps): boolean {
+  return !isWeb && props.editable && props.value.length === 0 && Boolean(props.promptSuggestion);
+}
+
 function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElement {
   const { isActiveComposer } = useComposerKeyboardScope();
+  const { t } = useTranslation();
   const { focusHintLabel, focusHintVisible, focusInputKeys } = props;
   const [focusHintLayout, setFocusHintLayout] = useState<{ label: string; width: number }>();
   const handleFocusHintLayout = useCallback(
@@ -728,9 +740,11 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
     },
     [focusHintLabel],
   );
+  const hasPromptSuggestionButton = showPromptSuggestionButton(props);
   const shouldShowFocusHint =
     isActiveComposer &&
     focusHintVisible &&
+    !hasPromptSuggestionButton &&
     Boolean(focusInputKeys) &&
     focusHintLabel.trim().length > 0;
   const focusHintWidth =
@@ -738,8 +752,10 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
       ? focusHintLayout.width
       : undefined;
   // Make room for the hint in the same render that reveals it.
-  const trailingInset =
-    focusHintWidth ?? (props.compact && !props.fullscreen ? FULLSCREEN_GLYPH_INSET : 0);
+  const trailingInset = Math.max(
+    focusHintWidth ?? (props.compact && !props.fullscreen ? FULLSCREEN_GLYPH_INSET : 0),
+    hasPromptSuggestionButton ? 40 : 0,
+  );
   if (props.readOnly) {
     return (
       <View style={styles.textInputScrollWrapper}>
@@ -776,6 +792,17 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
         onRenderedLinesChange={props.compact ? props.onRenderedLinesChange : undefined}
         prompt={props.prompt}
       />
+      {hasPromptSuggestionButton ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          leftIcon={Check}
+          style={styles.promptSuggestionAcceptButton}
+          onPress={props.onAcceptPromptSuggestion}
+          accessibilityLabel={t("composer.input.acceptSuggestion")}
+          testID="composer-prompt-suggestion"
+        />
+      ) : null}
       {shouldShowFocusHint ? (
         <Text
           key={focusHintLabel}
@@ -2159,6 +2186,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             compact={isCompact}
             onRenderedLinesChange={setRenderedLines}
             prompt={prompt}
+            promptSuggestion={props.promptSuggestion}
+            onAcceptPromptSuggestion={props.onAcceptPromptSuggestion}
             focusHintVisible={
               !isFullscreen &&
               supportsConfigurableComposerSendKeys &&
@@ -2180,6 +2209,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         maxInputHeight,
         readOnlyTextStyle,
         placeholder,
+        props.promptSuggestion,
+        props.onAcceptPromptSuggestion,
         t,
         mode.accessibilityLabelKey,
         handleInputChange,
@@ -2433,6 +2464,12 @@ const styles = StyleSheet.create((theme: Theme) => ({
   textInputScrollWrapper: {
     flexShrink: 1,
     position: "relative",
+  },
+  promptSuggestionAcceptButton: {
+    position: "absolute",
+    top: 1,
+    right: 0,
+    zIndex: 1,
   },
   focusHintText: {
     position: "absolute",

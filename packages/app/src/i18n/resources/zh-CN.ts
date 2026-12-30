@@ -240,6 +240,7 @@ export const zhCN: TranslationResources = {
       fullscreen: "全屏",
       exitFullscreen: "退出全屏",
       focusHint: "{{shortcut}} 聚焦",
+      acceptSuggestion: "使用建议的提示词",
       addAttachment: "添加附件",
       interruptAgent: "中断智能体",
       queueMessage: "消息排队",

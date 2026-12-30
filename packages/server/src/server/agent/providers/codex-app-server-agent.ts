@@ -4177,6 +4177,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private attachedThreadId: string | null = null;
   private acceptedTurnId: string | null = null;
   private currentTurnId: string | null = null;
+  private sampledTurnId: string | null = null;
   private lastCompletedTurnId: string | null = null;
   private turnPromptOutcome: "unobserved" | "accepted" | { rejection: string } = "unobserved";
   private pendingForegroundTurnIdentification: {
@@ -7957,6 +7958,61 @@ export class CodexAppServerAgentSession implements AgentSession {
       });
     }
     this.clearForegroundTurn();
+    this.maybeSampleNextPrompt(parsed);
+  }
+
+  private maybeSampleNextPrompt(
+    parsed: Extract<ParsedCodexNotification, { kind: "turn_completed" }>,
+  ): void {
+    if (
+      process.env.PASEO_CODEX_PROMPT_SUGGESTIONS === "1" &&
+      parsed.status === "completed" &&
+      parsed.threadId &&
+      parsed.threadId === this.currentThreadId &&
+      this.lastCompletedTurnId &&
+      this.client
+    ) {
+      void this.sampleNextPrompt(this.client, parsed.threadId, this.lastCompletedTurnId);
+    }
+  }
+
+  private async sampleNextPrompt(
+    client: CodexAppServerClient,
+    threadId: string,
+    turnId: string,
+  ): Promise<void> {
+    this.sampledTurnId = turnId;
+    try {
+      const response = await client.request(
+        "thread/sample",
+        {
+          threadId,
+          expectedTurnId: turnId,
+          prompt:
+            "Predict the user's next message in their language and writing style. Return only that message in fewer than 20 words. Do not use tools. Return nothing if the next step is unclear.",
+          effort: "low",
+        },
+        15_000,
+      );
+      if (
+        client !== this.client ||
+        threadId !== this.currentThreadId ||
+        this.lastCompletedTurnId !== turnId ||
+        this.sampledTurnId !== turnId
+      )
+        return;
+      const text = z.object({ text: z.string() }).safeParse(response).data?.text.trim();
+      if (!text || text.startsWith("Delegated task")) return;
+      this.handlePredictionUpdatedNotification({
+        kind: "prediction_updated",
+        threadId,
+        sourceTurnId: turnId,
+        text,
+      });
+    } catch (error) {
+      // Older app-servers lack thread/sample. A new turn can also invalidate the request.
+      this.logger.debug({ error }, "Codex prompt suggestion unavailable");
+    }
   }
 
   private finishInterruptedTurn(): void {
@@ -8163,6 +8219,8 @@ export class CodexAppServerAgentSession implements AgentSession {
     ) {
       return;
     }
+    // Prefer native predictions over outstanding samples.
+    this.sampledTurnId = null;
     this.emitEvent({
       type: "prompt_suggestion_updated",
       provider: CODEX_PROVIDER,

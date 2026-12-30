@@ -16,6 +16,16 @@ In Paseo-managed worktrees, use the injected service environment rather than har
 - `PASEO_DEV_SEED_HOME` and worktree seeding disable `agents.resumeOnStartup`, but copied agents still reference original provider sessions and working directories. Prompting one reaches that real session.
 - `EXPO_PUBLIC_*` variables are inlined by Metro at bundle time. Change them in the shell starting Metro and re-bundle with `npx expo start -c`.
 
+## Codex next-prompt suggestions
+
+Set `PASEO_CODEX_PROMPT_SUGGESTIONS=1` in the daemon environment and restart the daemon to enable
+background sampling. This is off by default. Each successful Codex turn can trigger an additional
+low-effort `thread/sample` request that uses the session's model and may consume quota. Older Codex
+versions can decline the request. Native suggestions still work independently of this setting.
+
+In an empty chat input, press Tab to edit a suggestion or Escape to dismiss it. Accepting a suggestion
+does not send a message. Unset the variable and restart the daemon to stop sampling.
+
 ## Desktop dev caveats
 
 - `PASEO_PORT` alone does not redirect Electron (desktop main defaults to `http://localhost:8081`). Set `EXPO_DEV_URL` explicitly when targeting a non-default Expo port.
